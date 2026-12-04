@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#BFF0FF">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Garden of People</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Sniglet:wght@400;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <main id="views">
+      <!-- 1. Map -->
+      <section class="view" id="v-map" aria-label="Map">
+        <div id="map"></div>
+        <div class="map-top">
+          <span class="chip" id="mapChip">Loading map…</span>
+          <button class="round-btn" id="mapSettingsBtn" aria-label="Map settings"></button>
+        </div>
+        <button class="round-btn recenter" id="recenterBtn" aria-label="Center on me"></button>
+        <p class="map-hint" id="mapHint">Tap anywhere to walk there</p>
+      </section>
+
+      <!-- 2. Garden -->
+      <section class="view" id="v-garden" aria-label="Your garden"></section>
+
+      <!-- 3. Friends / community -->
+      <section class="view scroll-view" id="v-friends" aria-label="Friends and community"></section>
+
+      <!-- 4. Profile -->
+      <section class="view scroll-view" id="v-profile" aria-label="Your profile"></section>
+    </main>
+
+    <nav class="footer" aria-label="Main">
+      <button data-tab="map" aria-label="Map"></button>
+      <button data-tab="garden" aria-label="Garden"></button>
+      <button data-tab="friends" aria-label="Friends"></button>
+      <button data-tab="profile" aria-label="Profile"></button>
+    </nav>
+
+    <!-- Full-screen moments (collecting, rewards, secret garden) -->
+    <div id="flow" hidden></div>
+    <!-- Pop-up cards -->
+    <div id="sheet" hidden></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="map.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
