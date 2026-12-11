@@ -63,20 +63,30 @@ const EMOJI = {
   santa: 'Santa claus/Default/3D/santa_claus_3d_default.png',
   woman: 'Woman standing/Light/3D/woman_standing_3d_light.png',
   womanwalk: 'Woman walking/Light/3D/woman_walking_3d_light.png',
+  friendwalk: 'Woman walking/Medium-Light/3D/woman_walking_3d_medium-light.png',
+  friendstand: 'Woman standing/Medium-Light/3D/woman_standing_3d_medium-light.png',
+  fairy: 'Woman fairy/Light/3D/woman_fairy_3d_light.png',
+  trophy: 'Trophy/3D/trophy_3d.png',
+  wilted: 'Wilted flower/3D/wilted_flower_3d.png',
+  box: 'Package/3D/package_3d.png',
+  heart: 'Growing heart/3D/growing_heart_3d.png',
 };
 const img = (k) => EMOJI_CDN + encodeURI(EMOJI[k] || EMOJI.star);
 
 // Flowers you find on the map. weight = how often it shows up.
+// days = how long it lives in your garden before it wilts. stars = stars per harvest.
 const FLOWERS = {
-  sunflower: { name: 'Sunflower', rarity: 'common', weight: 30, meaning: 'happiness' },
-  blossom:   { name: 'Daisy', rarity: 'common', weight: 26, meaning: 'cheerfulness' },
-  tulip:     { name: 'Tulip', rarity: 'common', weight: 24, meaning: 'good luck' },
-  rose:      { name: 'Rose', rarity: 'common', weight: 20, meaning: 'love' },
-  hibiscus:  { name: 'Hibiscus', rarity: 'uncommon', weight: 12, meaning: 'friendship' },
-  cherry:    { name: 'Cherry Blossom', rarity: 'uncommon', weight: 10, meaning: 'new beginnings' },
-  hyacinth:  { name: 'Hyacinth', rarity: 'rare', weight: 5, meaning: 'playfulness' },
-  lotus:     { name: 'Lotus', rarity: 'rare', weight: 3, meaning: 'calm' },
+  sunflower: { name: 'Sunflower', rarity: 'common', weight: 30, meaning: 'happiness', days: 1, stars: 1 },
+  blossom:   { name: 'Daisy', rarity: 'common', weight: 26, meaning: 'cheerfulness', days: 1, stars: 1 },
+  tulip:     { name: 'Tulip', rarity: 'common', weight: 24, meaning: 'good luck', days: 1, stars: 1 },
+  rose:      { name: 'Rose', rarity: 'common', weight: 20, meaning: 'love', days: 1, stars: 1 },
+  hibiscus:  { name: 'Hibiscus', rarity: 'uncommon', weight: 12, meaning: 'friendship', days: 2, stars: 2 },
+  cherry:    { name: 'Cherry Blossom', rarity: 'uncommon', weight: 10, meaning: 'new beginnings', days: 2, stars: 2 },
+  hyacinth:  { name: 'Hyacinth', rarity: 'rare', weight: 5, meaning: 'playfulness', days: 3, stars: 3 },
+  lotus:     { name: 'Lotus', rarity: 'super rare', weight: 2, meaning: 'calm', days: 5, stars: 5 },
 };
+// order used by the mushroom to turn a flower into a rarer one
+const RARITY_ORDER = ['common', 'uncommon', 'rare', 'super rare'];
 
 // Real places around Washington Square. icon = the emoji on the map.
 // float = little emoji that bob around on the "You've collected" screen.
@@ -89,14 +99,36 @@ const LANDMARKS = [
   { id: 'moic', name: 'Museum of Ice Cream', short: 'Museum of Ice Cream', lat: 40.72436, lng: -73.99729, icon: 'balloon', float: 'balloon', photo: null, tint: ['#FFE1EA', '#FFB0CA'], secretTheme: 'cheerfulness', secretFlower: 'blossom' },
 ];
 
-// Rare items from secret gardens.
+// Surprise box items from secret gardens. You can't buy these in the shop.
 const RARE_ITEMS = {
-  clover:    { name: 'Four Leaf Clover' },
-  gem:       { name: 'Garden Gem' },
-  butterfly: { name: 'Blue Butterfly' },
-  mushroom:  { name: 'Lucky Mushroom' },
-  rainbow:   { name: 'Pocket Rainbow' },
+  clover:   { name: 'Four Leaf Clover' },
+  gem:      { name: 'Garden Gem' },
+  rainbow:  { name: 'Pocket Rainbow' },
+  moai:     { name: 'Mini Moai' },
+  umbrella: { name: 'Beach Umbrella' },
+  fountain: { name: 'Tiny Fountain' },
 };
+
+// Special items: drag one onto a flower in your garden.
+const SPECIALS = {
+  sparkles:  { name: 'Fairy Dust Fertilizer', does: 'Collect stars from a flower again, even if you already did today.' },
+  fairy:     { name: 'Garden Fairy', does: 'Doubles the stars from a flower\'s next harvest.' },
+  mushroom:  { name: 'Lucky Mushroom', does: 'Might turn a flower into a rarer one.' },
+  butterfly: { name: 'Butterfly', does: 'Lets you harvest a wilted flower one more time.' },
+  bee:       { name: 'Honeybee', does: 'Lets you harvest a wilted flower one more time.' },
+};
+
+// Achievements. stat = which counter in your save to check.
+const ACHIEVEMENTS = [
+  { id: 'flowers100', icon: 'sunflower', name: 'Flower Finder', goal: 100, stat: 'flowersTotal', text: 'Collect 100 flowers', reward: { stars: 20 } },
+  { id: 'landmarks25', icon: 'fountain', name: 'Landmark Explorer', goal: 25, stat: 'landmarksTotal', text: 'Collect 25 landmarks', reward: { special: 'fairy', n: 1 } },
+  { id: 'plant10', icon: 'seedling', name: 'Green Thumb', goal: 10, stat: 'plantedTotal', text: 'Plant 10 flowers in your garden', reward: { special: 'mushroom', n: 1 } },
+  { id: 'secret3', icon: 'bug', name: 'Secret Gardener', goal: 3, stat: 'secretTotal', text: 'Plant in 3 secret gardens', reward: { flower: 'lotus', n: 1 } },
+  { id: 'swap3', icon: 'box', name: 'Flower Swapper', goal: 3, stat: 'swapTotal', text: 'Exchange 3 flowers in secret gardens', reward: { decor: 'gem', n: 1 } },
+  { id: 'friends6', icon: 'heart', name: 'Social Butterfly', goal: 6, stat: 'friendCount', text: 'Make 6 friends', reward: { special: 'butterfly', n: 2 } },
+  { id: 'party1', icon: 'party', name: 'Party Starter', goal: 1, stat: 'partyTotal', text: 'Start a collect party', reward: { stars: 10 } },
+  { id: 'gift5', icon: 'gift', name: 'Generous Gardener', goal: 5, stat: 'giftTotal', text: 'Send 5 gifts', reward: { special: 'sparkles', n: 2 } },
+];
 
 // Decorations you buy with stars.
 const SHOP = {
@@ -115,16 +147,17 @@ const SHOP = {
 };
 
 // Other players. weekXp drives the friends leaderboard.
+// badges / since (days as friends) / parties (collect parties together) show on profiles.
 const PEOPLE = {
-  asheely:     { name: 'Ashley', level: 100, weekXp: 697, code: 'ASHLY1', streak: 88, landmarks: 140, flowers: 512, items: 96 },
-  cindycandy:  { name: 'Cindy', level: 24, weekXp: 252, code: 'CINDY2', streak: 12, landmarks: 31, flowers: 140, items: 22 },
-  jellyjelly:  { name: 'Jellyfish', level: 23, weekXp: 210, code: 'JELLY3', streak: 35, landmarks: 40, flowers: 204, items: 124 },
-  'serga.99':  { name: 'Sergio', level: 14, weekXp: 150, code: 'SERGA9', streak: 4, landmarks: 9, flowers: 60, items: 8 },
-  julia582:    { name: 'Julia', level: 100, weekXp: 640, code: 'JULIA5', streak: 61, landmarks: 204, flowers: 610, items: 124, note: 'friends with jellyjelly' },
-  daniellej:   { name: 'Danielle', level: 20, weekXp: 120, code: 'DANI20', streak: 7, landmarks: 18, flowers: 90, items: 14, note: 'friends with asheely' },
-  justin2299:  { name: 'Justin', level: 59, weekXp: 330, code: 'JUST59', streak: 20, landmarks: 77, flowers: 301, items: 40, note: 'friends with asheely, jellyjelly' },
-  sunnyside:   { name: 'Sunny', level: 41, weekXp: 0, code: 'SUNNY4' },
-  petalpusher: { name: 'Pia', level: 33, weekXp: 0, code: 'PETAL7' },
+  asheely:     { name: 'Ashley', level: 100, weekXp: 697, code: 'ASHLY1', streak: 88, landmarks: 140, flowers: 512, items: 96 , badges: 31, since: 120, parties: 9 },
+  cindycandy:  { name: 'Cindy', level: 24, weekXp: 252, code: 'CINDY2', streak: 12, landmarks: 31, flowers: 140, items: 22 , badges: 8, since: 41, parties: 3 },
+  jellyjelly:  { name: 'Jellyfish', level: 23, weekXp: 210, code: 'JELLY3', streak: 35, landmarks: 40, flowers: 204, items: 124 , badges: 20, since: 35, parties: 5 },
+  'serga.99':  { name: 'Sergio', level: 14, weekXp: 150, code: 'SERGA9', streak: 4, landmarks: 9, flowers: 60, items: 8 , badges: 4, since: 12, parties: 1 },
+  julia582:    { name: 'Julia', level: 100, weekXp: 640, code: 'JULIA5', streak: 61, landmarks: 204, flowers: 610, items: 124, note: 'friends with jellyjelly' , badges: 20 },
+  daniellej:   { name: 'Danielle', level: 20, weekXp: 120, code: 'DANI20', streak: 7, landmarks: 18, flowers: 90, items: 14, note: 'friends with asheely' , badges: 6 },
+  justin2299:  { name: 'Justin', level: 59, weekXp: 330, code: 'JUST59', streak: 20, landmarks: 77, flowers: 301, items: 40, note: 'friends with asheely, jellyjelly' , badges: 14 },
+  sunnyside:   { name: 'Sunny', level: 41, weekXp: 0, code: 'SUNNY4' , badges: 9 },
+  petalpusher: { name: 'Pia', level: 33, weekXp: 0, code: 'PETAL7' , badges: 7 },
 };
 
 const START_FRIENDS = ['asheely', 'cindycandy', 'jellyjelly', 'serga.99'];
@@ -161,23 +194,34 @@ const MEETUPS = [
 const GROUP_CODES = { BLOOM1: 'Village Bloomers', PETALS: 'Petal Pushers NYC' };
 
 // Starting progress, matching the Figma screens.
+const HOUR = 3600 * 1000;
 function freshSave() {
+  const now = Date.now();
   return {
     name: 'Audrey Yip', handle: 'audrey1144', code: 'SH29LK', joined: 2026,
     xp: 57, level: 10, weekXp: 170, localXp: 2105, stars: 57,
     flowersTotal: 54, itemsTotal: 20, landmarksTotal: 15,
+    plantedTotal: 5, secretTotal: 0, swapTotal: 0, partyTotal: 0, giftTotal: 0,
     flowers: { cherry: 1, blossom: 2, tulip: 1 },
     decor: {},
+    specials: { sparkles: 1, fairy: 1, mushroom: 1, bee: 1 },
+    // planted = when it went in the ground. star = day you last took its stars.
     garden: [
-      { id: 'g1', key: 'blossom', x: 18, y: 62, star: '' },
-      { id: 'g2', key: 'sunflower', x: 38, y: 52, star: '' },
-      { id: 'g3', key: 'tulip', x: 60, y: 38, star: '' },
-      { id: 'g4', key: 'hibiscus', x: 78, y: 58, star: '' },
-      { id: 'g5', key: 'cherry', x: 58, y: 72, star: '' },
+      { id: 'g1', key: 'blossom', x: 16, y: 62, star: '', planted: now - 18 * HOUR },
+      { id: 'g2', key: 'sunflower', x: 36, y: 50, star: '', planted: now - 6 * HOUR },
+      { id: 'g3', key: 'tulip', x: 58, y: 36, star: '', planted: now - 2 * HOUR },
+      { id: 'g4', key: 'hibiscus', x: 80, y: 58, star: '', planted: now - 30 * HOUR },
+      { id: 'g5', key: 'cherry', x: 56, y: 74, star: '', planted: now - 40 * HOUR },
+      { id: 'g6', key: 'rose', x: 86, y: 24, star: '', planted: now - 30 * HOUR },
     ],
     friends: START_FRIENDS.slice(),
+    friendship: {},    // user -> { pts, lastGift }
+    requests: {},      // friend requests you sent that haven't been accepted yet
     collected: {},     // landmark id -> date collected
+    everVisited: { wsp: 1, usq: 1 }, // landmarks you've been to before
     secretPlanted: {}, // "landmark|date" -> [{key,x,y}]
+    swapped: {},       // "landmark|date|user" -> flower key you gave
+    achievements: {},  // id -> true once claimed
     groups: [],
     rsvp: {},
     activity: [

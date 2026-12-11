@@ -27,15 +27,25 @@ Location and motion only work on a secure (`https://`) page. The easiest way to 
 
 Netlify Drop (drag the folder onto app.netlify.com/drop) works too.
 
-To test on your computer: `python3 -m http.server` in this folder, then open `http://localhost:8000`. Location works on localhost, but shaking needs a real phone, so use the **Shake!** button there instead.
+To test on your computer: `python3 -m http.server` in this folder, then open `http://localhost:8000`. Location works on localhost, but shaking needs a real phone, so tap the flower to shake it there instead.
 
 ## How things behave
 
-- **Tap to walk** (default): tap the map and the avatar walks there. Tap a flower or landmark to walk to it and start collecting.
-- **Use my location**: the avatar follows your GPS. You must be within 40 m to collect. If you're more than 3 km from the demo landmarks, they move near you so you can test anywhere.
-- **Shake**: works on iPhone (it asks for permission on the first tap) and Android. The **Shake!** button also counts.
-- **Secret gardens**: in demo mode, Washington Square Park and Astor Place Cube have one open for 15 minutes after you open the app. Turn demo mode off in map settings (or in `config.js`) to use the real schedule: a 35% chance per landmark per day, open for 30 minutes at 8am, 12pm, 5pm and 8pm.
-- **Progress** saves in the phone's browser. Profile → gear → **Reset progress** starts over.
+- **Tap to walk** (default): tap the map and the avatar walks there. Tap a flower or landmark to walk until you're in range and start collecting.
+- **Collect range**: you can collect anything within 55 m (`COLLECT_RANGE_M`). With **Use my location** on, walk until you're that close. If you're more than 3 km from the demo landmarks, they move near you so you can test anywhere.
+- **Exit vs X**: the exit icon (top left) leaves an experience — a flower, a landmark, a secret garden, a collect party. The X closes pop-ups.
+- **Shake**: on iPhone the app asks for motion permission the moment you tap a flower, and again on the shake screen if needed. Emoji rain down as you shake. No sensor? Tap the flower.
+- **Rewards**: a flower is +50 XP. A landmark is +100 XP, 3 stars and 1 Fairy Dust Fertilizer, plus a bonus the first time you ever visit it. A collect party doubles XP and stars.
+- **Garden**: drag a flower up from the toolbar onto the grass, then tap Confirm to plant it. Flowers make stars once a day and wilt after 1 day (common), 2 (uncommon), 3 (rare) or 5 (super rare: the lotus). Tap a flower to see how long it has left. Tap a wilted flower to clear it away — you lose it.
+- **Special items** (third toolbar tab): drag onto a flower. Fertilizer = stars again today, fairy = double stars next harvest, mushroom = 50% chance to turn rarer, butterfly/bee = one more harvest from a wilted flower.
+- **Edit mode** (pencil button): drag flowers and furniture to move them. Tap a piece of furniture and hit **Put away** to send it back to your bag. Cancel undoes everything.
+- **Secret gardens**: in demo mode, Washington Square Park and Astor Place Cube have one open for the hour after you open the app. Real schedule: each day 2 landmarks open one for an hour at a random time between 9am and 8pm. Plant a flower for double XP; tap someone else's flower to see who planted it, send a friend request, or exchange a flower for a surprise box (items you can't buy).
+- **Collect party**: the people button on the map. Search for anyone, invite, and the party starts right away (in a real app they'd confirm first). Copy the party code with the copy button.
+- **Friend requests**: following or adding someone sends a request; they have to accept first. In this prototype they accept after a few seconds.
+- **Gifts + friendship**: the gift button on a friend's profile (friends only). One exchange per person per day; friendship levels add bonus stars, special items and rare flowers.
+- **Achievements**: Profile → badges. Finish a challenge, then tap Claim.
+- **Profile outlines**: blue = you, yellow = friends, teal = everyone else. Tap any name or picture in a summary, leaderboard or secret garden to open their profile; Back returns you where you were.
+- **Progress** saves in the phone's browser (save key `garden-of-people-v2`, so this version starts fresh). Profile → gear → **Reset progress** starts over.
 - Friend codes to try: `JULIA5`, `DANI20`, `JUST59`. Group code: `BLOOM1`.
 
 ## Paths to a real location-aware app
