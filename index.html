@@ -20,9 +20,11 @@
         <div id="map"></div>
         <div class="map-top">
           <span class="chip" id="mapChip">Loading map…</span>
+          <div class="party-banner" id="partyBanner" hidden></div>
           <button class="round-btn" id="mapSettingsBtn" aria-label="Map settings"></button>
         </div>
         <button class="round-btn recenter" id="recenterBtn" aria-label="Center on me"></button>
+        <button class="round-btn party-fab" id="partyFab" aria-label="Collect party"></button>
         <p class="map-hint" id="mapHint">Tap anywhere to walk there</p>
       </section>
 
@@ -45,6 +47,8 @@
 
     <!-- Full-screen moments (collecting, rewards, secret garden) -->
     <div id="flow" hidden></div>
+    <!-- Someone's profile, opened on top of a full-screen moment -->
+    <div id="peek" class="scroll-view" hidden></div>
     <!-- Pop-up cards -->
     <div id="sheet" hidden></div>
     <div id="toast" role="status" aria-live="polite"></div>

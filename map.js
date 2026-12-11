@@ -54,7 +54,7 @@ const MapView = {
     this.layer.className = 'map-layer';
     this.avatarEl = document.createElement('div');
     this.avatarEl.className = 'avatar';
-    this.avatarEl.innerHTML = `<img src="${img('woman')}" alt="You" draggable="false"><span class="avatar-shadow"></span>`;
+    this.avatarEl.innerHTML = `<span class="avatar-shadow"></span><img class="buddy" src="${img('friendstand')}" alt="" draggable="false" hidden><img class="self" src="${img('woman')}" alt="You" draggable="false">`;
     this.layer.appendChild(this.avatarEl);
 
     const useDrawn = (why) => {
@@ -191,10 +191,16 @@ const MapView = {
     this.avatarEl.classList.toggle('walking', !!walking);
     this.avatarEl.classList.toggle('left', !!facingLeft);
     const want = walking ? img('womanwalk') : img('woman');
-    const im = this.avatarEl.querySelector('img');
+    const im = this.avatarEl.querySelector('img.self');
     if (!im.src.endsWith(want)) im.src = want;
+    const bud = this.avatarEl.querySelector('img.buddy');
+    const budWant = walking ? img('friendwalk') : img('friendstand');
+    if (!bud.src.endsWith(budWant)) bud.src = budWant;
     this.place(this.avatarEl, pos);
   },
+
+  // show a friend walking next to you during a collect party
+  setBuddy(on) { this.avatarEl.querySelector('img.buddy').hidden = !on; },
 
   place(el, p) {
     const pt = this.project(p);
