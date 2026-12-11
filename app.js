@@ -588,7 +588,7 @@ function secretIntro(lm) {
       <p class="muted" style="font-size:13px">Open for ${mins} more minute${mins > 1 ? 's' : ''}.</p>
       <ul class="how">
         <li><img src="${img('seedling')}" alt="">Plant a flower here for double the XP</li>
-        <li><img src="${img('box')}" alt="">Exchange a flower with someone else and get a rare item</li>
+        <li><img src="${img('box')}" alt="">Collect a flower someone else planted and get a rare item</li>
       </ul>
       <button class="btn" id="siGo">Step inside</button>
     </div></div>`);
@@ -600,10 +600,7 @@ const SECRET_NEIGHBORS = [['julia582', 'tulip', 40, 46], ['jellyjelly', 'rose', 
 function secretPlants(lm) {
   const day = lm.id + '|' + today();
   const mine = state.secretPlanted[day] || [];
-  return SECRET_NEIGHBORS.map(([user, key, x, y]) => {
-    const gave = state.swapped[day + '|' + user];
-    return { user, key: gave || key, x, y, swapped: !!gave };
-  }).concat(mine.map((m) => ({ ...m, user: state.handle })));
+  return SECRET_NEIGHBORS.map(([user, key, x, y]) => ({ user, key, x, y, taken: !!state.swapped[day + '|' + user] })).concat(mine.map((m) => ({ ...m, user: state.handle })));
 }
 
 function secretGarden(lm) {
@@ -651,15 +648,14 @@ function secretGarden(lm) {
     const p = plants[+b.dataset.i];
     const mine = p.user === state.handle;
     const who = mine ? { level: state.level } : PEOPLE[p.user];
-    // You can exchange with one person per secret garden per day.
-    const day = lm.id + '|' + today();
-    const swappedHere = Object.keys(state.swapped).some((k) => k.startsWith(day + '|'));
+    // You can collect from one person per secret garden per day.
+    const usedHere = collectedHere(lm);
     const card = document.createElement('div');
     card.className = 'planted-by';
     card.innerHTML = `<p class="pb-title">Planted by</p>
       <div class="u">${avatarFor(p.user)}<span><b>${esc(mine ? 'you' : p.user)}</b><span class="lv">lvl ${who.level}</span></span></div>
-      ${mine ? '' : p.swapped ? '<button class="pb-btn sent" disabled>Flower sent</button>'
-        : `<button class="pb-btn ${swappedHere ? 'used' : ''}" id="pbSwap">Exchange</button>`}`;
+      ${mine ? '' : p.taken ? '<button class="pb-btn sent" disabled>Collected</button>'
+        : `<button class="pb-btn ${usedHere ? 'used' : ''}" id="pbCollect">Collect</button>`}`;
     $('#sgPlot').appendChild(card);
     // sit just under the flower, centered, but never off the edge of the screen
     const plot = $('#sgPlot').getBoundingClientRect(), fl = b.getBoundingClientRect();
@@ -667,9 +663,7 @@ function secretGarden(lm) {
     card.style.left = left + 'px';
     card.style.top = (fl.bottom - plot.top + 6) + 'px';
     card.addEventListener('click', (ev) => ev.stopPropagation());
-    $('#pbSwap', card)?.addEventListener('click', () => (swappedHere
-      ? toast('You already exchanged a flower in this garden today. One exchange per garden!')
-      : swapSheet(lm, p)));
+    $('#pbCollect', card)?.addEventListener('click', () => collectFrom(lm, p));
   });
   wireTray('secret', lm);
 }
@@ -692,45 +686,35 @@ function plantSecret(lm, key, x, y) {
   rewardSummary({ items, board: 'friends', done: () => secretGarden(lm) });
 }
 
-// Give one of your flowers, take theirs, and get a surprise box.
-function swapSheet(lm, p) {
-  const keys = Object.keys(state.flowers).filter((k) => state.flowers[k] > 0);
-  if (Object.keys(state.swapped).some((k) => k.startsWith(lm.id + '|' + today() + '|'))) return toast('You already exchanged a flower in this garden today. One exchange per garden!');
-  openSheet(`
-    <h2 class="h2">Exchange with ${esc(p.user)}</h2>
-    <p class="lead">Give one of your flowers for their ${esc(FLOWERS[p.key].name.toLowerCase())}. You'll get a surprise box too!</p>
-    ${keys.length ? `<div class="pick-grid">${keys.map((k) => `<button class="pick" data-act="give" data-key="${k}"><img src="${img(k)}" alt=""><b>${esc(FLOWERS[k].name)}</b><span>×${state.flowers[k]}</span></button>`).join('')}</div>`
-      : '<p class="muted" style="text-align:center">You don\'t have any flowers to give. Collect some on the map first!</p>'}`, {
-    give: (b) => {
-      const mine = b.dataset.key;
-      const day = lm.id + '|' + today();
-      state.flowers[mine]--;
-      state.flowers[p.key] = (state.flowers[p.key] || 0) + 1;
-      state.swapped[day + '|' + p.user] = mine;
-      state.swapTotal++;
-      const rare = pick(Object.keys(RARE_ITEMS));
-      state.decor[rare] = (state.decor[rare] || 0) + 1;
-      state.itemsTotal++;
-      const xp = CONFIG.XP_SWAP * mult();
-      addXp(xp);
-      addActivity(`Exchanged a ${FLOWERS[mine].name.toLowerCase()} with ${p.user} at ${lm.name} and opened a surprise box.`, { stamp: 'box' });
-      save(); closeSheet();
-      openSheet(`<div class="box-open">
-        <img class="box" src="${img('box')}" alt="">
-        <h2 class="h1">Surprise box!</h2>
-        <img class="prize" src="${img(rare)}" alt="">
-        <p class="lead">You found a <b>${esc(RARE_ITEMS[rare].name)}</b> — you can't buy this in the shop. Place it in your garden!</p>
-        <div class="sheet-actions"><button class="btn" data-act="ok">Yay!</button></div></div>`, {
-        ok: () => {
-          closeSheet();
-          rewardSummary({
-            items: [
-              { icon: p.key, name: `${FLOWERS[p.key].name} from ${p.user}`, xp, x2: !!S.party },
-              { icon: rare, name: RARE_ITEMS[rare].name, note: 'Rare item' },
-            ],
-            board: 'friends', done: () => secretGarden(lm),
-          });
-        },
+// Take a flower someone else planted, plus a surprise box. One per garden per day.
+const collectedHere = (lm) => Object.keys(state.swapped).some((k) => k.startsWith(lm.id + '|' + today() + '|'));
+function collectFrom(lm, p) {
+  if (collectedHere(lm)) return toast('You already collected a flower in this garden today. One per garden!');
+  state.flowers[p.key] = (state.flowers[p.key] || 0) + 1;
+  state.swapped[lm.id + '|' + today() + '|' + p.user] = true;
+  state.swapTotal++;
+  state.flowersTotal++;
+  const rare = pick(Object.keys(RARE_ITEMS));
+  state.decor[rare] = (state.decor[rare] || 0) + 1;
+  state.itemsTotal++;
+  const xp = CONFIG.XP_SWAP * mult();
+  addXp(xp);
+  addActivity(`Collected ${p.user}'s ${FLOWERS[p.key].name.toLowerCase()} in the secret garden at ${lm.name} and opened a surprise box.`, { stamp: 'box' });
+  save();
+  openSheet(`<div class="box-open">
+    <img class="box" src="${img('box')}" alt="">
+    <h2 class="h1">Surprise box!</h2>
+    <img class="prize" src="${img(rare)}" alt="">
+    <p class="lead">You collected ${esc(p.user)}'s ${esc(FLOWERS[p.key].name.toLowerCase())} and found a <b>${esc(RARE_ITEMS[rare].name)}</b> — you can't buy this in the shop. Place it in your garden!</p>
+    <div class="sheet-actions"><button class="btn" data-act="ok">Yay!</button></div></div>`, {
+    ok: () => {
+      closeSheet();
+      rewardSummary({
+        items: [
+          { icon: p.key, name: `${FLOWERS[p.key].name} from ${p.user}`, xp, x2: !!S.party },
+          { icon: rare, name: RARE_ITEMS[rare].name, note: 'Rare item' },
+        ],
+        board: 'friends', done: () => secretGarden(lm),
       });
     },
   });
