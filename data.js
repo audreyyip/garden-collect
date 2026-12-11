@@ -124,7 +124,7 @@ const ACHIEVEMENTS = [
   { id: 'landmarks25', icon: 'fountain', name: 'Landmark Explorer', goal: 25, stat: 'landmarksTotal', text: 'Collect 25 landmarks', reward: { special: 'fairy', n: 1 } },
   { id: 'plant10', icon: 'seedling', name: 'Green Thumb', goal: 10, stat: 'plantedTotal', text: 'Plant 10 flowers in your garden', reward: { special: 'mushroom', n: 1 } },
   { id: 'secret3', icon: 'bug', name: 'Secret Gardener', goal: 3, stat: 'secretTotal', text: 'Plant in 3 secret gardens', reward: { flower: 'lotus', n: 1 } },
-  { id: 'swap3', icon: 'box', name: 'Flower Swapper', goal: 3, stat: 'swapTotal', text: 'Exchange 3 flowers in secret gardens', reward: { decor: 'gem', n: 1 } },
+  { id: 'swap3', icon: 'box', name: 'Flower Picker', goal: 3, stat: 'swapTotal', text: 'Collect 3 flowers from others in secret gardens', reward: { decor: 'gem', n: 1 } },
   { id: 'friends6', icon: 'heart', name: 'Social Butterfly', goal: 6, stat: 'friendCount', text: 'Make 6 friends', reward: { special: 'butterfly', n: 2 } },
   { id: 'party1', icon: 'party', name: 'Party Starter', goal: 1, stat: 'partyTotal', text: 'Start a collect party', reward: { stars: 10 } },
   { id: 'gift5', icon: 'gift', name: 'Generous Gardener', goal: 5, stat: 'giftTotal', text: 'Send 5 gifts', reward: { special: 'sparkles', n: 2 } },
@@ -220,7 +220,7 @@ function freshSave() {
     collected: {},     // landmark id -> date collected
     everVisited: { wsp: 1, usq: 1 }, // landmarks you've been to before
     secretPlanted: {}, // "landmark|date" -> [{key,x,y}]
-    swapped: {},       // "landmark|date|user" -> flower key you gave
+    swapped: {},       // "landmark|date|user" -> true once you collected their flower
     achievements: {},  // id -> true once claimed
     groups: [],
     rsvp: {},
