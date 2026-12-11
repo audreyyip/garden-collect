@@ -651,20 +651,25 @@ function secretGarden(lm) {
     const p = plants[+b.dataset.i];
     const mine = p.user === state.handle;
     const who = mine ? { level: state.level } : PEOPLE[p.user];
-    const friend = state.friends.includes(p.user);
+    // You can exchange with one person per secret garden per day.
+    const day = lm.id + '|' + today();
+    const swappedHere = Object.keys(state.swapped).some((k) => k.startsWith(day + '|'));
     const card = document.createElement('div');
     card.className = 'planted-by';
-    card.style.left = clamp(p.x, 30, 70) + '%'; card.style.top = p.y + '%';
-    card.innerHTML = `<p class="h3">${p.swapped ? 'You gave this one' : 'Planted by'}</p>
-      <button class="u" data-user="${esc(p.user)}">${avatarFor(p.user)}<span><b>${esc(mine ? 'you' : p.user)}</b><span class="muted">lvl ${who.level}</span></span>${mine ? '' : ICON.arrowR}</button>
-      ${mine || p.swapped ? '' : `<div class="pb-actions">
-        ${friend ? '<span class="following">Following</span>' : isRequested(p.user) ? '<span class="following requested">Requested</span>' : `<button class="btn sm ghost" data-follow="${esc(p.user)}">${ICON.userPlus}Follow</button>`}
-        <button class="btn sm" data-swap="${esc(p.user)}">${ICON.swap}Exchange</button></div>`}`;
-    b.after(card);
+    card.innerHTML = `<p class="pb-title">Planted by</p>
+      <div class="u">${avatarFor(p.user)}<span><b>${esc(mine ? 'you' : p.user)}</b><span class="lv">lvl ${who.level}</span></span></div>
+      ${mine ? '' : p.swapped ? '<button class="pb-btn sent" disabled>Flower sent</button>'
+        : `<button class="pb-btn ${swappedHere ? 'used' : ''}" id="pbSwap">Exchange</button>`}`;
+    $('#sgPlot').appendChild(card);
+    // sit just under the flower, centered, but never off the edge of the screen
+    const plot = $('#sgPlot').getBoundingClientRect(), fl = b.getBoundingClientRect();
+    const left = clamp(fl.left + fl.width / 2 - plot.left - card.offsetWidth / 2, 8, plot.width - card.offsetWidth - 8);
+    card.style.left = left + 'px';
+    card.style.top = (fl.bottom - plot.top + 6) + 'px';
     card.addEventListener('click', (ev) => ev.stopPropagation());
-    if (!mine) wireUserLinks(card);
-    $('[data-follow]', card)?.addEventListener('click', (ev) => { ev.stopPropagation(); addFriend(p.user, () => secretGarden(lm)); });
-    $('[data-swap]', card)?.addEventListener('click', (ev) => { ev.stopPropagation(); swapSheet(lm, p); });
+    $('#pbSwap', card)?.addEventListener('click', () => (swappedHere
+      ? toast('You already exchanged a flower in this garden today. One exchange per garden!')
+      : swapSheet(lm, p)));
   });
   wireTray('secret', lm);
 }
@@ -690,6 +695,7 @@ function plantSecret(lm, key, x, y) {
 // Give one of your flowers, take theirs, and get a surprise box.
 function swapSheet(lm, p) {
   const keys = Object.keys(state.flowers).filter((k) => state.flowers[k] > 0);
+  if (Object.keys(state.swapped).some((k) => k.startsWith(lm.id + '|' + today() + '|'))) return toast('You already exchanged a flower in this garden today. One exchange per garden!');
   openSheet(`
     <h2 class="h2">Exchange with ${esc(p.user)}</h2>
     <p class="lead">Give one of your flowers for their ${esc(FLOWERS[p.key].name.toLowerCase())}. You'll get a surprise box too!</p>
