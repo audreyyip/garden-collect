@@ -36,7 +36,7 @@ window.CONFIG = {
   XP_LANDMARK: 100,
   XP_NEW_LANDMARK_BONUS: 50, // first time you ever visit a landmark
   XP_SECRET_PLANT: 50,       // doubled inside a secret garden
-  XP_SWAP: 50,               // exchanging a flower with someone in a secret garden
+  XP_SWAP: 50,               // collecting someone else's flower in a secret garden
 
   // Stars + items from a landmark
   LANDMARK_STARS: 3,
