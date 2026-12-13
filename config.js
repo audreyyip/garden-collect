@@ -10,15 +10,27 @@ window.CONFIG = {
   START: { lat: 40.7316, lng: -73.9952 },
 
   // How close you must be to collect a flower or landmark (meters).
-  COLLECT_RANGE_M: 55,
+  COLLECT_RANGE_M: 60,
+  // Phone GPS is often off by 10–30 m between buildings. With "Use my location" on,
+  // add up to this much of the phone's own accuracy estimate so a flower that's
+  // really 50 m away still counts. Set to 0 for a strict 60 m.
+  GPS_FORGIVE_M: 20,
+  // Skip GPS readings worse than this (meters) once we have a good one.
+  GPS_IGNORE_WORSE_THAN_M: 100,
 
   // How many flowers float around you on the map, and how far out.
   FLOWER_COUNT: 12,
   FLOWER_RADIUS_M: 320,
 
-  // Landmarks you are far from (more than this) get moved near you
-  // when GPS is on, so you can test anywhere, not only in Manhattan.
-  LANDMARKS_FOLLOW_ME_FROM_M: 3000,
+  // Landmarks are real places near you, looked up on OpenStreetMap (free, no key).
+  // LANDMARK_RADIUS_M: how far around you to look.
+  // LANDMARK_COUNT: most landmarks on the map at once.
+  // LANDMARK_SPACING_M: keep landmarks at least this far apart so they don't pile up.
+  // LANDMARK_REFRESH_M: look again once you've moved this far from the last look.
+  LANDMARK_RADIUS_M: 800,
+  LANDMARK_COUNT: 8,
+  LANDMARK_SPACING_M: 120,
+  LANDMARK_REFRESH_M: 500,
 
   // Secret gardens.
   // DEMO: on = two landmarks have an open garden for the hour after you open the app.

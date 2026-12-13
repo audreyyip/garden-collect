@@ -100,7 +100,11 @@ const S = {
   walk: null,
   target: null,
   flowers: [],
-  landmarks: LANDMARKS.map((l) => ({ ...l })),
+  landmarks: [],        // real places near you, filled by refreshLandmarks()
+  landmarksAt: null,    // where we last looked up landmarks
+  landmarksBusy: false,
+  landmarksFailedAt: 0,
+  gpsAcc: 0,            // the phone's own guess of how far off GPS is (meters)
   moved: false,
   startedAt: Date.now(),
   secretDemo: CONFIG.SECRET_GARDEN_DEMO,
@@ -130,7 +134,12 @@ function addActivity(text, extra = {}) {
   state.activity.unshift({ date: shortDate(), text, ...extra });
   state.activity = state.activity.slice(0, 30);
 }
-function giveSpecial(k, n = 1) { state.specials[k] = (state.specials[k] || 0) + n; state.itemsTotal += n; }
+function giveSpecial(k, n = 1, from = '') { state.specials[k] = (state.specials[k] || 0) + n; state.itemsTotal += n; logFind('item', k, { n, from }); }
+// Remember something you collected, for the history pop-ups on your profile.
+function logFind(type, key, extra = {}) {
+  state.history.unshift({ type, key, date: shortDate(), ...extra });
+  state.history = state.history.slice(0, 500);
+}
 
 // ============ 3. tabs ============
 const RENDER = { map: () => renderMarkers(), garden: renderGarden, friends: renderFriends, profile: () => renderProfile() };
@@ -173,12 +182,13 @@ function secretFor(lm) {
   const now = Date.now();
   const openMs = CONFIG.SECRET_GARDEN_MINUTES_OPEN * 60000;
   if (S.secretDemo) {
-    if (lm.id !== 'wsp' && lm.id !== 'cube') return null;
+    // the two landmarks closest to where we last looked them up
+    if (!S.landmarks.slice(0, 2).some((l) => l.id === lm.id)) return null;
     const closes = S.startedAt + openMs;
     return now < closes ? { closes } : null;
   }
   // Each day: a couple of landmarks, picked by the date, open for one hour at a random time.
-  const order = LANDMARKS.map((l) => [l.id, hashOf(l.id + today())]).sort((a, b) => a[1] - b[1]);
+  const order = S.landmarks.map((l) => [l.id, hashOf(l.id + today())]).sort((a, b) => a[1] - b[1]);
   const idx = order.findIndex(([id]) => id === lm.id);
   if (idx < 0 || idx >= CONFIG.SECRET_GARDENS_PER_DAY) return null;
   const h = order[idx][1];
@@ -188,16 +198,112 @@ function secretFor(lm) {
   return now >= open && now < open + openMs ? { closes: open + openMs } : null;
 }
 
+// ----- landmarks: real places near you -----
+// Looks up named parks, fountains, libraries, museums, statues and so on from OpenStreetMap.
+// Free and needs no key. Two servers in case one is busy.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+
+function overpassQuery(p, r) {
+  const at = `(around:${r},${p.lat.toFixed(5)},${p.lng.toFixed(5)})["name"]`;
+  return `[out:json][timeout:20];(
+    nwr${at}["tourism"~"^(attraction|museum|gallery|artwork|viewpoint)$"];
+    nwr${at}["historic"~"^(monument|memorial|statue|castle|ruins|building|church|landmark)$"];
+    nwr${at}["leisure"~"^(park|garden|playground)$"];
+    nwr${at}["amenity"~"^(fountain|library|theatre|arts_centre|place_of_worship)$"];
+    nwr${at}["shop"="books"];
+  );out center 300;`;
+}
+
+// Which LANDMARK_KINDS entry fits these OpenStreetMap tags? null = none.
+function kindOf(tags) {
+  return LANDMARK_KINDS.find((k) => Object.entries(k.match).some(([key, vals]) =>
+    tags[key] && (vals === '*' || vals.includes(tags[key])))) || null;
+}
+
+async function fetchPlaces(p) {
+  const body = 'data=' + encodeURIComponent(overpassQuery(p, CONFIG.LANDMARK_RADIUS_M));
+  for (const url of OVERPASS) {
+    try {
+      const res = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const out = [];
+      for (const el of json.elements || []) {
+        const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+        const k = kindOf(el.tags || {});
+        if (lat == null || !k) continue;
+        const name = el.tags.name;
+        out.push({ id: `osm-${el.type}-${el.id}`, name, short: name.length > 24 ? name.slice(0, 22) + '…' : name,
+          lat, lng, icon: k.icon, float: k.float, photo: null, tint: k.tint, secretTheme: k.secretTheme, secretFlower: k.secretFlower });
+      }
+      return out;
+    } catch { /* try the next server */ }
+  }
+  return null; // couldn't reach either server
+}
+
+// Nearest first, skipping any that sit too close to one we already picked.
+function pickSpread(list, from, max) {
+  const picked = [];
+  for (const l of [...list].sort((a, b) => Geo.meters(a, from) - Geo.meters(b, from))) {
+    if (picked.length >= max) break;
+    if (picked.every((q) => Geo.meters(q, l) >= CONFIG.LANDMARK_SPACING_M)) picked.push(l);
+  }
+  return picked;
+}
+
+// Call this whenever you move. It only looks things up again once you've gone
+// LANDMARK_REFRESH_M from the last look (or a minute after a failed look).
+async function refreshLandmarks() {
+  const here = { ...S.pos };
+  if (S.landmarksBusy) return;
+  if (S.landmarksAt && Geo.meters(S.landmarksAt, here) < CONFIG.LANDMARK_REFRESH_M) return;
+  if (Date.now() - S.landmarksFailedAt < 60000) return;
+  S.landmarksBusy = true;
+  // hand-picked ones nearby show straight away; the far-away ones go
+  const handPicked = LANDMARKS.filter((l) => Geo.meters(l, here) <= CONFIG.LANDMARK_RADIUS_M).map((l) => ({ ...l }));
+  S.landmarks = pickSpread(handPicked, here, CONFIG.LANDMARK_COUNT);
+  renderMarkers();
+  const found = await fetchPlaces(here);
+  S.landmarksBusy = false;
+  if (!found) {
+    S.landmarksFailedAt = Date.now();
+    if (!S.landmarks.length) toast('Couldn\'t look up landmarks near you. Trying again in a minute.');
+    return;
+  }
+  S.landmarksAt = here;
+  // hand-picked first (they have photos + stories), then real places to fill up
+  const extra = found.filter((p) => handPicked.every((h) => Geo.meters(h, p) > CONFIG.LANDMARK_SPACING_M));
+  const keep = pickSpread(handPicked, here, CONFIG.LANDMARK_COUNT);
+  for (const p of pickSpread(extra, here, 999)) {
+    if (keep.length >= CONFIG.LANDMARK_COUNT) break;
+    if (keep.every((q) => Geo.meters(q, p) >= CONFIG.LANDMARK_SPACING_M)) keep.push(p);
+  }
+  S.landmarks = keep.sort((a, b) => Geo.meters(a, here) - Geo.meters(b, here));
+  if (!S.landmarks.length) toast('No landmarks around here. Keep walking!');
+  renderMarkers();
+}
+
+// How close counts as "close enough to collect" right now.
+function collectRange() {
+  const slack = state.gps ? Math.min(S.gpsAcc || 0, CONFIG.GPS_FORGIVE_M) : 0;
+  return CONFIG.COLLECT_RANGE_M + slack;
+}
+
 function renderMarkers() {
   const list = [];
+  const range = collectRange();
+  MapView.setRange(range);
   for (const f of S.flowers) {
-    list.push({ id: f.id, lat: f.lat, lng: f.lng, cls: 'mk-flower', label: FLOWERS[f.key].name,
+    const near = Geo.meters(S.pos, f) <= range;
+    list.push({ id: f.id, lat: f.lat, lng: f.lng, cls: `mk-flower ${near ? 'near' : ''}`, label: FLOWERS[f.key].name,
       html: `<span class="mk-in"><img src="${img(f.key)}" alt=""></span>`, onTap: () => tapThing({ type: 'flower', f }) });
   }
   for (const lm of S.landmarks) {
     const sec = secretFor(lm), done = state.collected[lm.id] === today();
+    const near = Geo.meters(S.pos, lm) <= range;
     list.push({ id: 'lm-' + lm.id, lat: lm.lat, lng: lm.lng, label: lm.name,
-      cls: `mk-landmark ${sec ? 'secret' : ''} ${done ? 'done' : ''}`,
+      cls: `mk-landmark ${sec ? 'secret' : ''} ${done ? 'done' : ''} ${near ? 'near' : ''}`,
       html: `<span class="mk-in"><span class="disc"><img src="${img(lm.icon)}" alt=""></span>${sec ? `<img class="spark" src="${img('sparkles')}" alt="">` : ''}<span class="mk-name">${esc(lm.short)}</span></span>`,
       onTap: () => tapThing({ type: 'landmark', lm }) });
   }
@@ -209,15 +315,15 @@ function tapMap(p) {
   if (state.gps) return toast('Following your real location. Turn it off in map settings to tap-walk.');
   walkTo(p, null);
 }
-// You can collect anything within CONFIG.COLLECT_RANGE_M (about 50–60 m).
+// You can collect anything within CONFIG.COLLECT_RANGE_M (60 m), plus a little GPS slack.
 function tapThing(thing) {
   const where = thing.f || thing.lm;
   if (thing.type === 'flower') askMotion(); // ask for shake permission right away, while we have the tap
-  const d = Geo.meters(S.pos, where);
-  if (d <= CONFIG.COLLECT_RANGE_M) return arrive(thing);
-  if (state.gps) return toast(`Walk about ${Math.round(d - CONFIG.COLLECT_RANGE_M + 5)} m closer to collect.`);
+  const d = Geo.meters(S.pos, where), range = collectRange();
+  if (d <= range) return arrive(thing);
+  if (state.gps) return toast(`It's about ${Math.round(d)} m away. Walk about ${Math.round(d - range + 5)} m closer to collect.`);
   // tap-walk: stop once you're in range instead of walking right on top of it
-  const stopAt = Geo.lerp(S.pos, where, (d - CONFIG.COLLECT_RANGE_M + 10) / d);
+  const stopAt = Geo.lerp(S.pos, where, (d - range + 10) / d);
   walkTo(stopAt, thing);
 }
 
@@ -240,6 +346,7 @@ function walkStep(now) {
   S.walk = null; S.target = null;
   topUpFlowers();
   renderMarkers();
+  refreshLandmarks();
   if (w.thing) setTimeout(() => arrive(w.thing), 150);
 }
 function arrive(thing) {
@@ -257,13 +364,12 @@ function setGps(on) {
   updateChip('Finding you…');
   S.gpsWatch = navigator.geolocation.watchPosition((p) => {
     const me = { lat: p.coords.latitude, lng: p.coords.longitude };
+    const acc = p.coords.accuracy || 0;
+    // a very fuzzy reading after a good one is usually a jump; skip it
+    if (S.gpsFirstFix && acc > CONFIG.GPS_IGNORE_WORSE_THAN_M) return;
+    S.gpsAcc = acc;
     if (!S.gpsFirstFix) {
       S.gpsFirstFix = true;
-      // far from the demo landmarks? bring them along so you can test anywhere
-      const nearest = Math.min(...LANDMARKS.map((l) => Geo.meters(l, me)));
-      S.landmarks = LANDMARKS.map((l) => (nearest > CONFIG.LANDMARKS_FOLLOW_ME_FROM_M
-        ? { ...l, lat: me.lat + (l.lat - CONFIG.START.lat), lng: me.lng + (l.lng - CONFIG.START.lng) } : { ...l }));
-      if (nearest > CONFIG.LANDMARKS_FOLLOW_ME_FROM_M) toast('Landmarks moved near you for testing.');
       S.flowers = [];
       MapView.panTo(me);
     }
@@ -274,7 +380,7 @@ function setGps(on) {
     clearTimeout(S.stillTimer);
     S.stillTimer = setTimeout(() => MapView.setAvatar(S.pos, false, left), 1500);
     if (!MapView.userMovedAt || Date.now() - MapView.userMovedAt > 8000) MapView.panTo(me);
-    topUpFlowers(); renderMarkers(); updateChip();
+    topUpFlowers(); renderMarkers(); updateChip(); refreshLandmarks();
   }, (err) => {
     state.gps = false; save(); S.gpsWatch = null; updateChip();
     toast(err.code === 1 ? 'Location is blocked. Allow it in your browser settings, then try again.' : 'Couldn\'t find your location. Using tap-to-walk.');
@@ -422,7 +528,8 @@ function flowerGot(f) {
     state.flowersTotal++;
     addXp(xp);
     const near = S.landmarks.map((l) => [l, Geo.meters(l, f)]).sort((a, b) => a[1] - b[1])[0];
-    addActivity(`Collected ${F.rarity} ${F.name.toLowerCase()} near ${near[0].name}.`, { stamp: f.key });
+    addActivity(`Collected ${F.rarity} ${F.name.toLowerCase()}${near ? ` near ${near[0].name}` : ''}.`, { stamp: f.key });
+    logFind('flower', f.key, { from: near ? `near ${near[0].name}` : '' });
     S.flowers = S.flowers.filter((x) => x.id !== f.id);
     topUpFlowers();
     save();
@@ -527,7 +634,8 @@ function landmarkCollected(lm) {
   state.everVisited[lm.id] = 1;
   state.landmarksTotal++;
   state.stars += stars;
-  giveSpecial('sparkles', 1);
+  logFind('landmark', lm.icon, { name: lm.name, photo: photoOf(lm), isNew });
+  giveSpecial('sparkles', 1, `from ${lm.name}`);
   addXp(xp + bonusXp);
   addActivity(`Collected the ${lm.name}.`, { photo: photoOf(lm), stamp: lm.icon });
   save();
@@ -697,6 +805,8 @@ function collectFrom(lm, p) {
   const rare = pick(Object.keys(RARE_ITEMS));
   state.decor[rare] = (state.decor[rare] || 0) + 1;
   state.itemsTotal++;
+  logFind('flower', p.key, { from: `${p.user}'s, in the secret garden at ${lm.name}` });
+  logFind('item', rare, { n: 1, from: `surprise box at ${lm.name}` });
   const xp = CONFIG.XP_SWAP * mult();
   addXp(xp);
   addActivity(`Collected ${p.user}'s ${FLOWERS[p.key].name.toLowerCase()} in the secret garden at ${lm.name} and opened a surprise box.`, { stamp: 'box' });
@@ -1288,9 +1398,9 @@ function renderProfile(user, into, onBack) {
     <h2 class="section-title">Achievements</h2>
     <div class="stats four">
       <button class="stat" id="badgesBtn"><div class="top"><span style="color:#5C9E3C">${ICON.trophy}</span>${stats[0]}</div><p class="l">badges</p></button>
-      <div class="stat"><div class="top"><span style="color:var(--pink)">${ICON.flower}</span>${stats[1]}</div><p class="l">flowers</p></div>
-      <div class="stat"><div class="top"><span style="color:var(--blue)">${ICON.bag}</span>${stats[2]}</div><p class="l">items</p></div>
-      <div class="stat"><div class="top"><span style="color:var(--gold)">${ICON.pin}</span>${stats[3]}</div><p class="l">landmarks</p></div>
+      <button class="stat" data-hist="flower"><div class="top"><span style="color:var(--pink)">${ICON.flower}</span>${stats[1]}</div><p class="l">flowers</p></button>
+      <button class="stat" data-hist="item"><div class="top"><span style="color:var(--blue)">${ICON.bag}</span>${stats[2]}</div><p class="l">items</p></button>
+      <button class="stat" data-hist="landmark"><div class="top"><span style="color:var(--gold)">${ICON.pin}</span>${stats[3]}</div><p class="l">landmarks</p></button>
     </div>
     ${isMe && state.rewardsBanner ? `<div class="unlock"><p class="h3">Unlock these rewards and more at level ${state.level + 1}!</p><button class="x" id="unlockX" aria-label="Hide">${ICON.x}</button>
       <div class="items"><span class="it"><img src="${img('mushroom')}" alt="Mushroom"><span>New!</span></span><span class="it"><img src="${img('fairy')}" alt="Fairy"><span>x3</span></span><span class="it"><img src="${img('butterfly')}" alt="Butterfly"><span>x10</span></span></div></div>` : ''}
@@ -1303,6 +1413,8 @@ function renderProfile(user, into, onBack) {
   $('#setBtn', v)?.addEventListener('click', settingsSheet);
   $('#lvlBtn', v)?.addEventListener('click', levelSheet);
   $('#badgesBtn', v)?.addEventListener('click', () => (isMe ? achievementsSheet() : toast(`${P.name} has earned ${stats[0]} badges.`)));
+  v.querySelectorAll('[data-hist]').forEach((b, i) => b.addEventListener('click', () => (isMe ? historySheet(b.dataset.hist)
+    : toast(`${P.name} has collected ${stats[i + 1]} ${b.dataset.hist}s.`))));
   $('#unlockX', v)?.addEventListener('click', () => { state.rewardsBanner = false; save(); again(); });
   $('#addBtn', v)?.addEventListener('click', () => addFriend(user, again));
   $('#giftBtn', v)?.addEventListener('click', () => giftSheet(user, again));
@@ -1335,7 +1447,7 @@ function mapSettingsSheet() {
     <h3 class="section-title" style="font-size:15px">Secret gardens open now</h3>
     ${open.length ? open.map(([l, s]) => `<button class="opt" data-act="goto" data-id="${l.id}" style="width:100%;text-align:left"><img src="${img(l.icon)}" alt="" style="width:30px"><span class="tx"><b>${esc(l.name)}</b><span>Closes in ${Math.max(1, Math.round((s.closes - Date.now()) / 60000))} min</span></span></button>`).join('')
       : '<p class="muted" style="margin:0 6px">None right now. Each day a couple of landmarks open one for an hour.</p>'}
-    <p class="muted" style="margin:16px 6px 0;font-size:11px">You can collect anything within ${CONFIG.COLLECT_RANGE_M} m. ${esc(why)}</p>`, {
+    <p class="muted" style="margin:16px 6px 0;font-size:11px">You can collect anything inside the dashed circle (${CONFIG.COLLECT_RANGE_M} m${state.gps && S.gpsAcc ? `, GPS accurate to about ${Math.round(S.gpsAcc)} m` : ''}). Landmarks are real places from OpenStreetMap. ${esc(why)}</p>`, {
     gps: (b) => { const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); setGps(on); },
     demo: (b) => { S.secretDemo = !S.secretDemo; b.setAttribute('aria-checked', S.secretDemo); renderMarkers(); },
     center: () => { closeSheet(); MapView.userMovedAt = 0; MapView.panTo(S.pos); },
@@ -1522,7 +1634,7 @@ function giftSheet(user, after) {
       state.flowers[back] = (state.flowers[back] || 0) + 1;
       const got = [[back, FLOWERS[back].name]];
       if (lvl >= 2) { state.stars += 3; got.push(['star', '3 stars']); }
-      if (lvl >= 3) { const sp = pick(Object.keys(SPECIALS)); giveSpecial(sp); got.push([sp, SPECIALS[sp].name]); }
+      if (lvl >= 3) { const sp = pick(Object.keys(SPECIALS)); giveSpecial(sp, 1, `gift from ${user}`); got.push([sp, SPECIALS[sp].name]); }
       if (lvl >= 4) { const rf = pick(['hyacinth', 'lotus']); state.flowers[rf] = (state.flowers[rf] || 0) + 1; got.push([rf, FLOWERS[rf].name]); }
       addActivity(`Exchanged gifts with ${user}.`, { stamp: 'gift' });
       save();
@@ -1555,9 +1667,9 @@ function achievementsSheet() {
     claim: (b) => {
       const a = ACHIEVEMENTS.find((x) => x.id === b.dataset.id), r = a.reward;
       if (r.stars) state.stars += r.stars;
-      if (r.special) giveSpecial(r.special, r.n);
+      if (r.special) giveSpecial(r.special, r.n, `${a.name} badge`);
       if (r.flower) state.flowers[r.flower] = (state.flowers[r.flower] || 0) + r.n;
-      if (r.decor) { state.decor[r.decor] = (state.decor[r.decor] || 0) + r.n; state.itemsTotal += r.n; }
+      if (r.decor) { state.decor[r.decor] = (state.decor[r.decor] || 0) + r.n; state.itemsTotal += r.n; logFind('item', r.decor, { n: r.n, from: `${a.name} badge` }); }
       state.achievements[a.id] = true;
       addActivity(`Earned the ${a.name} badge.`, { stamp: 'trophy' });
       save(); draw(); toast(`Badge earned: ${a.name}!`);
@@ -1565,6 +1677,55 @@ function achievementsSheet() {
     },
   });
   draw();
+}
+
+// ----- history: flowers, items, landmarks you've collected -----
+const HISTORY = {
+  flower: { title: 'Flowers', total: 'flowersTotal', word: 'flower', kinds: () => Object.keys(FLOWERS), empty: 'No flowers yet. Go for a walk and find one!' },
+  item: { title: 'Items', total: 'itemsTotal', word: 'item', kinds: () => [...Object.keys(SPECIALS), ...Object.keys(RARE_ITEMS)], empty: 'No items yet. Visit a landmark or a secret garden!' },
+  landmark: { title: 'Landmarks', total: 'landmarksTotal', word: 'landmark', empty: 'No landmarks yet. Look for signposts on the map!' },
+};
+function historySheet(type) {
+  const H = HISTORY[type];
+  const list = state.history.filter((h) => h.type === type);
+  const total = state[H.total];
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  // collection grid: every kind you can find, greyed out until you find one
+  let grid;
+  if (type === 'landmark') {
+    const places = [];
+    for (const h of list) { const p = places.find((x) => x.name === h.name); if (p) p.n++; else places.push({ key: h.key, name: h.name, n: 1 }); }
+    grid = places.map((p) => `<div class="pick"><img src="${img(p.key)}" alt=""><b>${esc(p.name)}</b><span>${p.n === 1 ? '1 visit' : `${p.n} visits`}</span></div>`).join('');
+  } else {
+    grid = H.kinds().map((k) => {
+      const n = list.filter((h) => h.key === k).reduce((s, h) => s + (h.n || 1), 0);
+      const sub = type === 'flower' ? FLOWERS[k].rarity : RARE_ITEMS[k] ? 'surprise box' : 'special';
+      return n ? `<div class="pick"><img src="${img(k)}" alt=""><b>${esc(nameOf(k))}</b><span>${sub} · ×${n}</span></div>`
+        : `<div class="pick locked"><img src="${img(k)}" alt=""><b>???</b><span>not found yet</span></div>`;
+    }).join('');
+  }
+
+  // dated list, newest first
+  const days = [];
+  for (const h of list) { let d = days.find((x) => x.date === h.date); if (!d) days.push(d = { date: h.date, list: [] }); d.list.push(h); }
+  const line = (h) => {
+    const name = h.name || nameOf(h.key);
+    const what = `<b>${h.n > 1 ? `${h.n} × ` : ''}${esc(name)}</b>${h.isNew ? ' · first visit!' : ''}${h.from ? `<br><span class="muted">${esc(h.from)}</span>` : ''}`;
+    const pic = h.photo ? `<span class="mini"><img class="ph" src="${h.photo}" alt=""><img class="s" src="${img(h.key)}" alt=""></span>` : `<img src="${img(h.key)}" alt="">`;
+    return `<div class="ln"><p>${what}</p>${pic}</div>`;
+  };
+  const logged = list.reduce((s, h) => s + (h.n || 1), 0);
+  const earlier = total - logged;
+
+  openSheet(`
+    <h2 class="h2">${H.title}</h2>
+    <p class="lead">${plural(total, H.word)} collected. Here's everything you've found.</p>
+    ${grid ? `<h3 class="h3 hist-sub">${type === 'landmark' ? 'Places you\'ve been' : 'Collection'}</h3><div class="pick-grid">${grid}</div>` : ''}
+    <h3 class="h3 hist-sub">History</h3>
+    ${days.length ? days.map((d) => `<article class="card-w hist"><p class="dt">${esc(d.date)}</p>${d.list.map(line).join('')}</article>`).join('')
+      : `<p class="muted hist-more">${H.empty}</p>`}
+    ${earlier > 0 ? `<p class="muted hist-more">+ ${plural(earlier, H.word)} from before your history started</p>` : ''}`);
 }
 
 // ============ 14. start ============
@@ -1576,6 +1737,7 @@ MapView.start($('#map'), S.pos, tapMap, (kind, why) => {
   renderMarkers();
   updateChip();
   if (state.gps) setGps(true);
+  else refreshLandmarks(); // with GPS on, we look once we know where you are
 });
 updateChip();
 setTab('map');

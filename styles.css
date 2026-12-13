@@ -480,8 +480,8 @@ h1, h2, h3 { font-family: var(--head); font-weight: 400; }
 .hist .dt { font: 400 var(--t-h2)/1 var(--head); margin-bottom: 12px; }
 .hist .ln { display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 12px; }
 .hist .ln + .ln { margin-top: 14px; }
-.hist .ln p { flex: 1; max-width: 22ch; }
-.hist .ln > img { width: 34px; height: 34px; }
+.hist .ln p { flex: 1; min-width: 0; }
+.hist .ln > img { width: 34px; height: 34px; flex: none; }
 .hist .mini { position: relative; width: 110px; flex: none; margin-right: 8px; }
 .hist .mini .ph { width: 100%; aspect-ratio: 2.3 / 1; object-fit: cover; border-radius: 12px; }
 .hist .mini .s { position: absolute; right: -10px; bottom: -8px; width: 30px; height: 30px; padding: 3px; background: #fff; border-radius: 4px; box-shadow: var(--shadow); }
@@ -680,3 +680,20 @@ h1, h2, h3 { font-family: var(--head); font-weight: 400; }
 @keyframes jiggle { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
 @keyframes pop-plain { from { transform: scale(.2); } to { transform: scale(1); } }
 @keyframes slide-in { from { transform: translateX(30px); opacity: 0; } }
+
+/* Collect range: dashed circle around your feet, and a glow on things inside it */
+.range-ring {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  border-radius: 50%; border: 2px dashed rgba(4, 175, 166, .55);
+  background: rgba(4, 175, 166, .07);
+  pointer-events: none; will-change: transform;
+}
+.mk-flower.near img { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px rgba(4, 175, 166, .9)); }
+.mk-landmark.near .disc { outline: 3px solid rgba(4, 175, 166, .7); outline-offset: 3px; }
+
+/* ---------- history pop-ups (profile → flowers / items / landmarks) ---------- */
+.hist-sub { margin: 18px 4px 10px; }
+.pick.locked img { filter: grayscale(1) brightness(1.15); opacity: .35; }
+.pick.locked b, .pick.locked span { opacity: .6; }
+.sheet-card .hist .ln p b { font-weight: 400; font-family: var(--head); font-size: 13px; }
+.hist-more { text-align: center; font-size: 12px; margin-top: 14px; }

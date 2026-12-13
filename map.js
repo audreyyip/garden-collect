@@ -44,6 +44,8 @@ const MapView = {
   markers: new Map(), // id -> { el, lat, lng }
   avatarEl: null,
   avatarPos: null,
+  ringEl: null,    // dashed circle showing how far you can collect
+  rangeM: 60,
   onTap: null,
 
   start(root, center, onTap, onKind) {
@@ -55,6 +57,9 @@ const MapView = {
     this.avatarEl = document.createElement('div');
     this.avatarEl.className = 'avatar';
     this.avatarEl.innerHTML = `<span class="avatar-shadow"></span><img class="buddy" src="${img('friendstand')}" alt="" draggable="false" hidden><img class="self" src="${img('woman')}" alt="You" draggable="false">`;
+    this.ringEl = document.createElement('div');
+    this.ringEl.className = 'range-ring';
+    this.layer.appendChild(this.ringEl);
     this.layer.appendChild(this.avatarEl);
 
     const useDrawn = (why) => {
@@ -197,6 +202,22 @@ const MapView = {
     const budWant = walking ? img('friendwalk') : img('friendstand');
     if (!bud.src.endsWith(budWant)) bud.src = budWant;
     this.place(this.avatarEl, pos);
+    this.placeRing();
+  },
+
+  // how far you can collect, in meters
+  setRange(m) { if (m !== this.rangeM) { this.rangeM = m; this.placeRing(); } },
+
+  // size the circle by measuring rangeM meters on the map in screen pixels
+  placeRing() {
+    if (!this.ringEl || !this.avatarPos) return;
+    const a = this.project(this.avatarPos);
+    const b = this.project(Geo.offset(this.avatarPos, this.rangeM, 0));
+    if (!a || !b) return;
+    const d = Math.abs(b.x - a.x) * 2;
+    this.ringEl.style.width = d + 'px';
+    this.ringEl.style.height = d + 'px';
+    this.ringEl.style.transform = `translate(${a.x}px, ${a.y}px) translate(-50%, -50%)`;
   },
 
   // show a friend walking next to you during a collect party
@@ -219,6 +240,7 @@ const MapView = {
     }
     for (const m of this.markers.values()) this.place(m.el, m);
     if (this.avatarPos) this.place(this.avatarEl, this.avatarPos);
+    this.placeRing();
   },
 
   panTo(p) {

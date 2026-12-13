@@ -88,8 +88,9 @@ const FLOWERS = {
 // order used by the mushroom to turn a flower into a rarer one
 const RARITY_ORDER = ['common', 'uncommon', 'rare', 'super rare'];
 
-// Real places around Washington Square. icon = the emoji on the map.
-// float = little emoji that bob around on the "You've collected" screen.
+// Hand-picked places around Washington Square. They only show up when you're near them;
+// everywhere else, landmarks come from OpenStreetMap (see LANDMARK_KINDS below).
+// icon = the emoji on the map. float = little emoji that bob around on the "You've collected" screen.
 const LANDMARKS = [
   { id: 'wsp', name: 'Washington Square Park', short: 'the Fountain', lat: 40.73082, lng: -73.99733, icon: 'fountain', float: 'droplet', photo: null, tint: ['#BFF0FF', '#7FE1FF'], secretTheme: 'good luck', secretFlower: 'tulip' },
   { id: 'cube', name: 'Astor Place Cube', short: 'Astor Place Cube', lat: 40.73003, lng: -73.99104, icon: 'brick', float: 'brick', photo: 'assets/photos/astor-cube.jpg', tint: ['#E9E4DA', '#B9B2A6'], secretTheme: 'friendship', secretFlower: 'hibiscus' },
@@ -97,6 +98,24 @@ const LANDMARKS = [
   { id: 'strand', name: 'Strand Bookstore', short: 'the Strand', lat: 40.73327, lng: -73.99069, icon: 'books', float: 'books', photo: null, tint: ['#FFE1EA', '#FFB0CA'], secretTheme: 'playfulness', secretFlower: 'hyacinth' },
   { id: 'jeff', name: 'Jefferson Market Garden', short: 'Jefferson Market Garden', lat: 40.73464, lng: -73.99905, icon: 'herb', float: 'butterfly', photo: null, tint: ['#E2F7D2', '#A8E08A'], secretTheme: 'calm', secretFlower: 'lotus' },
   { id: 'moic', name: 'Museum of Ice Cream', short: 'Museum of Ice Cream', lat: 40.72436, lng: -73.99729, icon: 'balloon', float: 'balloon', photo: null, tint: ['#FFE1EA', '#FFB0CA'], secretTheme: 'cheerfulness', secretFlower: 'blossom' },
+];
+
+// How a real place from OpenStreetMap looks in the game, by what kind of place it is.
+// `match` = OpenStreetMap tags that count as this kind (key: list of values, or '*' for any).
+// The first kind that matches wins, so put the specific ones first.
+const LANDMARK_KINDS = [
+  { kind: 'fountain', match: { amenity: ['fountain'] }, icon: 'fountain', float: 'droplet', tint: ['#BFF0FF', '#7FE1FF'], secretTheme: 'good luck', secretFlower: 'tulip' },
+  { kind: 'library', match: { amenity: ['library'], shop: ['books'] }, icon: 'books', float: 'books', tint: ['#FFE1EA', '#FFB0CA'], secretTheme: 'playfulness', secretFlower: 'hyacinth' },
+  { kind: 'garden', match: { leisure: ['garden'] }, icon: 'herb', float: 'butterfly', tint: ['#E2F7D2', '#A8E08A'], secretTheme: 'calm', secretFlower: 'lotus' },
+  { kind: 'park', match: { leisure: ['park'] }, icon: 'tree', float: 'butterfly', tint: ['#E2F7D2', '#A8E08A'], secretTheme: 'calm', secretFlower: 'lotus' },
+  { kind: 'playground', match: { leisure: ['playground'] }, icon: 'kite', float: 'balloon', tint: ['#FFF6CC', '#FFEEA0'], secretTheme: 'cheerfulness', secretFlower: 'blossom' },
+  { kind: 'worship', match: { amenity: ['place_of_worship'] }, icon: 'dove', float: 'dove', tint: ['#FFF6CC', '#FFEEA0'], secretTheme: 'new beginnings', secretFlower: 'cherry' },
+  { kind: 'theatre', match: { amenity: ['theatre', 'arts_centre'] }, icon: 'party', float: 'balloon', tint: ['#FFE1EA', '#FFB0CA'], secretTheme: 'cheerfulness', secretFlower: 'blossom' },
+  { kind: 'museum', match: { tourism: ['museum', 'gallery'] }, icon: 'moai', float: 'sparkles', tint: ['#E9E4DA', '#B9B2A6'], secretTheme: 'friendship', secretFlower: 'hibiscus' },
+  { kind: 'art', match: { tourism: ['artwork'] }, icon: 'gem', float: 'sparkles', tint: ['#E9E4DA', '#B9B2A6'], secretTheme: 'playfulness', secretFlower: 'hyacinth' },
+  { kind: 'view', match: { tourism: ['viewpoint'] }, icon: 'rainbow', float: 'dizzy', tint: ['#BFF0FF', '#7FE1FF'], secretTheme: 'new beginnings', secretFlower: 'cherry' },
+  { kind: 'history', match: { historic: '*' }, icon: 'brick', float: 'brick', tint: ['#E9E4DA', '#B9B2A6'], secretTheme: 'friendship', secretFlower: 'hibiscus' },
+  { kind: 'sight', match: { tourism: ['attraction'] }, icon: 'star', float: 'sparkles', tint: ['#FFF6CC', '#FFEEA0'], secretTheme: 'good luck', secretFlower: 'tulip' },
 ];
 
 // Surprise box items from secret gardens. You can't buy these in the shop.
@@ -227,6 +246,21 @@ function freshSave() {
     activity: [
       { date: 'Nov 30', text: 'Collected rare item from Kosciuszko Bridge in Queens at sunset.', photo: 'assets/photos/k-bridge.jpg', stamp: 'bridge' },
       { date: 'Nov 30', text: 'Collected common sunflower on 3rd Ave / 14th Street.', stamp: 'sunflower' },
+    ],
+    // Everything you've collected, newest first. Shown when you tap
+    // flowers / items / landmarks on your profile. type: 'flower' | 'item' | 'landmark'.
+    history: [
+      { type: 'flower', key: 'cherry', date: 'Dec 12', from: 'near Washington Square Park' },
+      { type: 'item', key: 'sparkles', n: 1, date: 'Dec 12', from: 'from Washington Square Park' },
+      { type: 'landmark', key: 'fountain', name: 'Washington Square Park', date: 'Dec 12' },
+      { type: 'flower', key: 'tulip', date: 'Dec 12', from: 'near Washington Square Park' },
+      { type: 'flower', key: 'blossom', date: 'Dec 10', from: 'near Union Square' },
+      { type: 'flower', key: 'blossom', date: 'Dec 10', from: 'near Union Square' },
+      { type: 'item', key: 'sparkles', n: 1, date: 'Dec 10', from: 'from Union Square' },
+      { type: 'landmark', key: 'dove', name: 'Union Square', date: 'Dec 10' },
+      { type: 'item', key: 'gem', n: 1, date: 'Nov 30', from: 'from Kosciuszko Bridge' },
+      { type: 'landmark', key: 'bridge', name: 'Kosciuszko Bridge', photo: 'assets/photos/k-bridge.jpg', date: 'Nov 30' },
+      { type: 'flower', key: 'sunflower', date: 'Nov 30', from: 'on 3rd Ave / 14th Street' },
     ],
     rewardsBanner: true,
     gps: false,
